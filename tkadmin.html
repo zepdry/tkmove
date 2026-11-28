@@ -4,7 +4,7 @@
 <script>
 (function(){var box;function show(m){if(!box){box=document.createElement('div');box.style.cssText='position:fixed;left:8px;right:8px;bottom:8px;z-index:99999;background:#B42318;color:#fff;font:12px/1.4 monospace;padding:10px 12px;border-radius:12px;max-height:40vh;overflow:auto;white-space:pre-wrap';box.onclick=function(){box.style.display='none'};var add=function(){document.body.appendChild(box)};document.body?add():addEventListener('DOMContentLoaded',add)}box.style.display='block';box.textContent+=m+'\n\n(chạm để ẩn)\n\n'}
 window.__showErr=show;
-addEventListener('error',function(e){if(e.target&&e.target!==window&&e.target.tagName){if(e.target.tagName==='SCRIPT')show('Không tải được: '+e.target.src);}else show('Lỗi: '+e.message+' ('+(e.filename||'').split('/').pop()+':'+e.lineno+')')},true);
+addEventListener('error',function(e){if(e.target&&e.target.src)show('Không tải được: '+e.target.src);else show('Lỗi: '+e.message+' ('+(e.filename||'').split('/').pop()+':'+e.lineno+')')},true);
 addEventListener('unhandledrejection',function(e){show('Lỗi: '+(e.reason&&e.reason.message||e.reason))});
 })();
 </script>
@@ -174,11 +174,10 @@ body{background:var(--bg)}
           </div>
           <div style="text-align:center;padding:12px;background:#FFEBEE;border-radius:12px;">
             <div style="font-size:22px;font-weight:800;color:var(--danger);" id="statRevenue">0đ</div>
-            <div style="font-size:11px;color:var(--text-sec);font-weight:600;">Hoa hồng thu được</div>
+            <div style="font-size:11px;color:var(--text-sec);font-weight:600;">Doanh thu</div>
           </div>
         </div>
         <div id="adminExtra"></div>
-        <div id="adminReport"></div>
       </div>
     </div>
 
@@ -207,11 +206,7 @@ body{background:var(--bg)}
     <!-- MARKETING -->
     <div class="tab-page" id="page-marketing">
       <div class="section">
-        <div class="section-title">📢 Thông báo <button class="btn-sm btn-primary" style="margin-left:auto;" onclick="openAnnModal()">+ Soạn</button></div>
-        <div id="annList"></div>
-        <button class="btn-sm btn-outline" style="width:100%;padding:12px;margin-bottom:6px" onclick="openPromoModal()">🎁 Tặng khuyến mãi cho TẤT CẢ tài xế</button>
-
-        <div class="section-title" style="margin-top:24px;">🎁 Quản lý Voucher <button class="btn-sm btn-primary" style="margin-left:auto;" onclick="openVoucherModal()">+ Tạo</button></div>
+        <div class="section-title">🎁 Quản lý Voucher <button class="btn-sm btn-primary" style="margin-left:auto;" onclick="openVoucherModal()">+ Tạo</button></div>
         <div id="voucherList"></div>
         
         <div class="section-title" style="margin-top:24px;">🎉 Sự kiện Tài xế <button class="btn-sm btn-primary" style="margin-left:auto;" onclick="openEventModal()">+ Tạo</button></div>
@@ -252,9 +247,6 @@ body{background:var(--bg)}
           <div class="form-group"><label>Thưởng tài xế mỗi chuyến cao điểm (VNĐ)</label><input id="cfgBonus" type="number"></div>
           <div class="form-group"><label>Hệ số giá xe Van</label><input id="cfgVan" type="number" step="0.1"></div>
           <div class="form-group"><label>Hệ số giá xe Tải</label><input id="cfgTruck" type="number" step="0.1"></div>
-          <div class="form-group"><label>Hoa hồng nền tảng (% mỗi chuyến — trừ vào ví tài xế)</label><input id="cfgCommission" type="number" step="0.5" min="0" max="50"></div>
-          <div class="form-group"><label>Thưởng giới thiệu — tài xế nhận (KM, VNĐ)</label><input id="cfgRefD" type="number"></div>
-          <div class="form-group"><label>Thưởng giới thiệu — khách mới nhận vào ví (VNĐ)</label><input id="cfgRefU" type="number"></div>
           <button class="btn-sm btn-primary" style="width:100%;padding:12px;font-size:14px;margin-top:10px;" onclick="saveSettings()">Lưu cấu hình</button>
         </div>
         <div style="text-align:center; margin-top:20px; font-size:12px; color:var(--text-sec);">
@@ -290,31 +282,23 @@ body{background:var(--bg)}
 
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-functions-compat.js"></script>
 <script>
 // ==========================================
 // UBGO CORE — Firebase Realtime DB (dùng chung cho cả 3 app: adm / khachh / taix)
 // Giữ nguyên API cũ: DB() đọc đồng bộ từ cache realtime, DBSave() chỉ ghi phần thay đổi.
 // ==========================================
 const FIREBASE_URL = 'https://uongbigo-default-rtdb.asia-southeast1.firebasedatabase.app';
-const COLLS = ['users','drivers','orders','vouchers','events','topups','withdraws','transactions','announcements'];
-const DELTA = new Set(['balance','promoBalance','totalTrips','totalSpent']); // số liệu cộng/trừ → ghi bằng increment để không bị ghi đè
+const COLLS = ['users','drivers','orders','vouchers','events','topups','withdraws','transactions'];
+const DELTA = new Set(['balance','totalTrips','totalSpent']); // số liệu cộng/trừ → ghi bằng increment để không bị ghi đè
 const DEFAULT_CONFIG = {
   bank: { bankId:'vietcombank', account:'1339466041', owner:'PHAM TRAN THIEN KHAI', zalo:'0339466041', zaloUrl:'https://zalo.me/0339466041' },
   logo: 'https://i.ibb.co/DPbGZ7NG/logo.png',
-  vipThreshold: 1000000, minWithdraw: 10000, commissionPct: 15, referralDriver: 20000, referralUser: 10000, copyright: 'Thiên Khải',
+  vipThreshold: 1000000, minWithdraw: 10000, copyright: 'Thiên Khải',
   pricing: { surgeOn: true, surgeMul: 1.2, peak: [[11, 13], [17, 19]], peakBonus: 5000, vehicles: { moto: 1, van: 2.2, truck: 3.5 } }
 };
 
-// >>> ĐIỀN thông tin Web App của bạn (Firebase Console → Project settings → Your apps → Config) <<<
-const FIREBASE_CONFIG = { apiKey: 'AIzaSyDTLDHwUmx8BWav_0YKX5vzQCaNFMlxShE', authDomain: 'uongbigo.firebaseapp.com', projectId: 'uongbigo', databaseURL: FIREBASE_URL };
-const fbApp = firebase.initializeApp(FIREBASE_CONFIG, 'adm');
-const rootRef = fbApp.database().ref();
-const auth = fbApp.auth();
-const fns = fbApp.functions('asia-southeast1');
-async function callFn(name, data) { try { return (await fns.httpsCallable(name)(data || {})).data; } catch (e) { throw new Error(e.message || 'Lỗi hệ thống'); } }
-const emailOf = u => String(u).trim().toLowerCase() + '@ubgo.app';
+firebase.initializeApp({ databaseURL: FIREBASE_URL });
+const rootRef = firebase.database().ref();
 const inc = n => firebase.database.ServerValue.increment(n);
 
 let remote = {}, cache = emptyCache(), base = clone(cache), synced = false;
@@ -383,9 +367,47 @@ function DBSave(data) {
   return rootRef.update(u).catch(err => { console.error(err); notify('error', err); });
 }
 
-// ---- Mọi thao tác tiền chạy trên server (Cloud Functions); admin chỉ gọi hàm ----
-function debounce(fn, ms) { let t; return () => { clearTimeout(t); t = setTimeout(fn, ms); }; }
-function refCodeOf(id) { let h = 0; for (const c of String(id)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return 'TX' + h.toString(36).toUpperCase().padStart(6, '0').slice(-6); }
+// ---- Giao dịch nguyên tử (chống 2 tài xế nhận cùng 1 đơn, duyệt 2 lần…) ----
+async function claim(path, from, to) {
+  const r = await rootRef.child(path).transaction(cur => cur === from ? to : undefined);
+  return r.committed;
+}
+async function acceptOrder(orderId, driverId) {
+  const o = cache.orders.find(x => x.id === orderId), d = cache.drivers.find(x => x.id === driverId);
+  if (!o || !d) return { ok: false, error: 'Không tìm thấy' };
+  if (!(await claim(`orders/${orderId}/status`, 'pending', 'accepted'))) return { ok: false, error: 'Đơn đã có người nhận hoặc đã bị hủy' };
+  const driver = { id: d.id, name: d.name, vehicle: d.vehicle, plate: d.plate, phone: d.phone, avatar: d.avatar || '' };
+  await rootRef.child(`orders/${orderId}`).update({ driver, acceptedAt: Date.now() });
+  return { ok: true, order: { ...o, status: 'accepted', driver } };
+}
+async function cancelOrder(orderId) { return claim(`orders/${orderId}/status`, 'pending', 'cancelled'); }
+function setOrderStatus(orderId, status, patch = {}) { return rootRef.child(`orders/${orderId}`).update({ status, ...patch }); }
+function confirmOrderTwoWay(orderId, who) { // mỗi bên chỉ ghi cờ của mình; hoàn tất do finalizeDeliveries()
+  return rootRef.child(`orders/${orderId}/${who === 'customer' ? 'customerConfirmed' : 'driverConfirmed'}`).set(true);
+}
+const finalizing = new Set();
+async function finalizeDeliveries() {
+  for (const o of cache.orders) {
+    if (o.status !== 'delivering' || !o.customerConfirmed || !o.driverConfirmed || finalizing.has(o.id)) continue;
+    finalizing.add(o.id);
+    try {
+      if (!(await claim(`orders/${o.id}/status`, 'delivering', 'delivered'))) continue; // máy khác đã chốt
+      const t = Date.now(), up = {};
+      up[`orders/${o.id}/deliveredAt`] = t;
+      if (o.driver) {
+        const tx = uid('TX');
+        const bonus = o.surge ? (cache.config.pricing.peakBonus || 0) : 0;
+        up[`drivers/${o.driver.id}/balance`] = inc(o.price + bonus);
+        if (bonus) { const bt = uid('TX'); up[`transactions/${bt}`] = { id: bt, type: 'bonus', driverId: o.driver.id, amount: bonus, orderId: o.id, time: t, createdAt: t }; }
+        if (o.delivery && o.delivery.cod) up[`drivers/${o.driver.id}/codHolding`] = inc(o.delivery.cod);
+        up[`drivers/${o.driver.id}/totalTrips`] = inc(1);
+        up[`transactions/${tx}`] = { id: tx, type: 'earn', driverId: o.driver.id, amount: o.price, orderId: o.id, time: t, createdAt: t };
+      }
+      if (o.userId) { up[`users/${o.userId}/totalTrips`] = inc(1); up[`users/${o.userId}/totalSpent`] = inc(o.price); }
+      await rootRef.update(up);
+    } catch (e) { console.error(e); finalizing.delete(o.id); }
+  }
+}
 
 // ---- Phiên đăng nhập: lưu riêng từng thiết bị (không dùng chung qua DB) ----
 const Sess = {
@@ -402,46 +424,70 @@ function paintNet() {
   if (el) el.innerHTML = connected ? '<span style="color:#7CFFB0">●</span> Đã kết nối' : '<span style="color:#FFB74D">●</span> Đang kết nối...';
 }
 document.addEventListener('DOMContentLoaded', paintNet);
-fbApp.database().ref('.info/connected').on('value', s => { connected = !!s.val(); paintNet(); });
+firebase.database().ref('.info/connected').on('value', s => { connected = !!s.val(); paintNet(); });
 
 let _resolveReady; const dbReady = new Promise(r => _resolveReady = r);
-setTimeout(() => _resolveReady(), 8000);
-let syncing = false, _chg;
-function changed() { clearTimeout(_chg); _chg = setTimeout(() => { remote.drivers = {}; Object.keys(remote._drv || {}).forEach(k => remote.drivers[k] = { ...(remote._drv[k] || {}), ...(((remote._pub || {})[k]) || {}), ...(remote._drv[k] || {}) , online: ((remote._pub || {})[k] || {}).online, location: ((remote._pub || {})[k] || {}).location || (remote._drv[k] || {}).location }); rebuild(); notify('change'); }, 30); }
-function sub(ref, fn) { ref.on('value', s => { fn(s.val()); changed(); }, e => { console.error(e); notify('error', e); }); }
-function startSync() {
-  if (syncing) return; syncing = true; remote = { chats: {} };
-  ['config', 'users', 'orders', 'vouchers', 'events', 'topups', 'withdraws', 'transactions', 'announcements', 'chats'].forEach(k => sub(rootRef.child(k), v => remote[k] = v || {}));
-  sub(rootRef.child('drivers'), v => remote._drv = v || {});
-  sub(rootRef.child('driverPub'), v => remote._pub = v || {});
-}
-auth.onAuthStateChanged(async u => {
-  if (!u) { _resolveReady(); return; }
-  try { const t = await u.getIdTokenResult(true); if (!t.claims.admin) { toast('Tài khoản này không phải admin'); await auth.signOut(); return; } } catch (e) { toast('Không xác thực được quyền admin'); await auth.signOut(); return; }
-  startSync(); _resolveReady(); if (document.getElementById('appView').style.display !== 'flex') enterAdmin();
-});
+setTimeout(() => _resolveReady(), 6000); // mạng chậm vẫn mở được app
+rootRef.on('value', snap => {
+  remote = snap.val() || {};
+  if (!synced) { synced = true; if (!remote.config) rootRef.child('config').set(DEFAULT_CONFIG); }
+  rebuild(); _resolveReady();
+  finalizeDeliveries();
+  notify('change');
+}, err => { console.error(err); notify('error', err); _resolveReady(); });
 
-async function loginAdmin(username, password) {
-  try { await auth.signInWithEmailAndPassword(emailOf(username), password); return true; } catch (e) { return false; }
+function haversineKm(a, b) {
+  const R = 6371, dLat = (b.lat - a.lat) * Math.PI / 180, dLng = (b.lng - a.lng) * Math.PI / 180;
+  const s1 = Math.sin(dLat / 2), s2 = Math.sin(dLng / 2);
+  return 2 * R * Math.asin(Math.sqrt(s1 * s1 + Math.cos(a.lat * Math.PI / 180) * Math.cos(b.lat * Math.PI / 180) * s2 * s2));
 }
-function logoutAdmin() { return auth.signOut(); }
+function debounce(fn, ms) { let t; return () => { clearTimeout(t); t = setTimeout(fn, ms); }; }
 
-function createDriver(payload) { return callFn('adminCreateDriver', payload).then(() => ({ ok: true })).catch(e => ({ ok: false, error: e.message })); }
+const ADMIN_USER = '28022007';
+const ADMIN_PASS = '260906';
+
+function loginAdmin(username, password) {
+  if (username === ADMIN_USER && password === ADMIN_PASS) { Sess.set('admin', '1'); return true; }
+  return false;
+}
+function logoutAdmin() { Sess.set('admin', null); }
+
+function createDriver(payload) {
+  const db = DB();
+  if (db.drivers.find(d => d.username === payload.username)) return { ok: false, error: 'Tên đăng nhập đã tồn tại' };
+  const d = {
+    id: uid('D'), username: payload.username, password: payload.password || '12345678',
+    name: payload.name, phone: payload.phone, vehicle: payload.vehicle, plate: payload.plate,
+    avatar: payload.avatar || '', status: 'active', balance: 0,
+    location: { lat: 20.9435, lng: 106.7898 }, online: false, rating: 5.0, totalTrips: 0,
+    createdAt: Date.now()
+  };
+  db.drivers.push(d); DBSave(db); return { ok: true, driver: d };
+}
 function updateDriver(id, patch) {
   const db = DB(); const idx = db.drivers.findIndex(d => d.id === id);
-  if (idx === -1) return;
-  const { online, location, ...priv } = patch; db.drivers[idx] = { ...db.drivers[idx], ...patch };
-  const up = {}; Object.keys(priv).forEach(k => { up[`drivers/${id}/${k}`] = priv[k]; if (['name', 'phone', 'vehicle', 'plate', 'avatar'].includes(k)) up[`driverPub/${id}/${k}`] = priv[k]; });
-  if (Object.keys(up).length) rootRef.update(up).catch(e => toast('Không lưu được: ' + e.message));
+  if (idx !== -1) { db.drivers[idx] = { ...db.drivers[idx], ...patch }; DBSave(db); }
 }
 function updateUser(id, patch) {
   const db = DB(); const idx = db.users.findIndex(u => u.id === id);
   if (idx !== -1) { db.users[idx] = { ...db.users[idx], ...patch }; DBSave(db); }
 }
-async function approveTopup(id) { try { await callFn('adminApproveTopup', { id }); return true; } catch (e) { return false; } }
-async function rejectTopup(id) { try { await callFn('adminRejectTopup', { id }); return true; } catch (e) { return false; } }
-async function approveWithdraw(id) { try { await callFn('adminApproveWithdraw', { id }); return true; } catch (e) { return false; } }
-async function rejectWithdraw(id) { try { await callFn('adminRejectWithdraw', { id }); return true; } catch (e) { return false; } }
+async function approveTopup(id) {
+  const t = DB().topups.find(x => x.id === id);
+  if (!t) return false;
+  if (!(await claim(`topups/${id}/status`, 'pending', 'approved'))) return false; // chống duyệt 2 lần
+  const u = DB().users.find(x => x.id === t.userId);
+  const up = { [`topups/${id}/approvedAt`]: Date.now() };
+  if (u) {
+    up[`users/${u.id}/balance`] = inc(t.amount);
+    if ((u.balance || 0) + t.amount >= DB().config.vipThreshold) up[`users/${u.id}/vip`] = true;
+  }
+  await rootRef.update(up); return true;
+}
+async function rejectTopup(id) { return claim(`topups/${id}/status`, 'pending', 'rejected').then(ok => { if (ok) rootRef.child(`topups/${id}/rejectedAt`).set(Date.now()); return ok; }); }
+async function approveWithdraw(id) {
+  if (await claim(`withdraws/${id}/status`, 'pending', 'approved')) await rootRef.child(`withdraws/${id}/approvedAt`).set(Date.now());
+}
 function createVoucher(data) {
   const db = DB();
   db.vouchers.push({ id: uid('V'), ...data, active: true, createdAt: Date.now() });
@@ -456,7 +502,6 @@ function createEvent(data) {
 // ==========================================
 // LOGIC UI ADMIN
 // ==========================================
-const esc = x => String(x == null ? '' : x).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 function toast(m){const t=document.getElementById('toast');t.textContent=m;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),2500);}
 function updateClock(){const n=new Date();document.getElementById('clock').textContent=String(n.getHours()).padStart(2,'0')+':'+String(n.getMinutes()).padStart(2,'0');}
 updateClock(); setInterval(updateClock, 30000);
@@ -466,13 +511,17 @@ function enterAdmin() {
   document.getElementById('appView').style.display = 'flex';
   renderAll();
 }
-async function doAdminLogin() {
+function doAdminLogin() {
   const u = document.getElementById('adminUser').value.trim();
   const p = document.getElementById('adminPass').value;
-  if (!(await loginAdmin(u, p))) toast('Sai tài khoản hoặc mật khẩu'); // vào app do onAuthStateChanged xử lý (kiểm tra quyền admin)
+  if (loginAdmin(u, p)) {
+    enterAdmin();
+  } else {
+    toast('Sai tài khoản hoặc mật khẩu');
+  }
 }
 function doAdminLogout() {
-  logoutAdmin().then(() => location.reload());
+  logoutAdmin(); location.reload();
 }
 
 function switchTab(tab) {
@@ -491,7 +540,7 @@ function renderAll() {
   document.getElementById('statUsers').textContent = db.users.length;
   document.getElementById('statDrivers').textContent = db.drivers.length;
   document.getElementById('statOrders').textContent = db.orders.length;
-  const rev = db.orders.filter(o => o.status === 'delivered' || o.status === 'completed').reduce((s,o)=>s+(o.commission||0),0);
+  const rev = db.orders.filter(o => o.status === 'delivered' || o.status === 'completed').reduce((s,o)=>s+o.price,0);
   document.getElementById('statRevenue').textContent = rev.toLocaleString('vi-VN') + 'đ';
 }
 
@@ -504,12 +553,11 @@ function renderMembers() {
       <div class="avatar">${d.avatar ? `<img src="${d.avatar}">` : d.name[0]}</div>
       <div class="info">
         <h4>${d.name}</h4>
-        <p>${d.plate} • ${d.phone} • Mã GT: <b>${refCodeOf(d.id)}</b></p><p>Số dư ví: <b style="color:${(d.balance||0)<0?'var(--danger)':'inherit'}">${(d.balance||0).toLocaleString('vi-VN')}đ</b></p><p>🎁 Khuyến mãi: ${(d.promoBalance||0).toLocaleString('vi-VN')}đ</p><p>${d.bank && d.bank.account ? '🏦 ' + esc(d.bank.name) + ' • ' + esc(d.bank.account) : '🏦 Chưa có STK'}</p>${d.codHolding ? `<p style="color:var(--danger);font-weight:700">COD đang giữ: ${d.codHolding.toLocaleString('vi-VN')}đ <a onclick="settleCod('${d.id}')" style="color:var(--primary);cursor:pointer">[Đã thu]</a></p>` : ''}
+        <p>${d.plate} • ${d.phone}</p>${d.codHolding ? `<p style="color:var(--danger);font-weight:700">COD đang giữ: ${d.codHolding.toLocaleString('vi-VN')}đ <a onclick="settleCod('${d.id}')" style="color:var(--primary);cursor:pointer">[Đã thu]</a></p>` : ''}
         <p style="color:${d.status==='active'?'var(--success)':'var(--danger)'};font-weight:700;margin-top:2px;">${d.status==='active'?'Hoạt động':'Bị khóa'}</p>
       </div>
       <div style="display:flex;flex-direction:column;gap:6px;">
         <button class="btn-sm btn-outline" onclick="openDriverModal('${d.id}')">Sửa</button>
-        <button class="btn-sm btn-outline" onclick="openPromoModal('${d.id}')">🎁 KM</button>
         <button class="btn-sm ${d.status==='active'?'btn-danger':'btn-success'}" onclick="toggleDriverStatus('${d.id}')">${d.status==='active'?'Khóa':'Mở'}</button>
       </div>
     </div>
@@ -521,8 +569,8 @@ function renderMembers() {
     <div class="list-item">
       <div class="avatar">${u.avatar ? `<img src="${u.avatar}">` : u.name[0]}</div>
       <div class="info">
-        <h4>${esc(u.name)} ${u.vip ? '👑' : ''} ${u.status === 'blocked' ? '<span style="color:var(--danger);font-size:11px">• ĐÃ KHÓA</span>' : ''}</h4>
-        <p>${u.phone} • Số dư: ${(u.balance || 0).toLocaleString('vi-VN')}đ</p><p>${u.ratingCount ? '⭐ ' + (u.ratingSum / u.ratingCount).toFixed(1) + ' (' + u.ratingCount + ' đánh giá từ tài xế)' : 'Chưa có đánh giá'} • ${u.totalTrips || 0} chuyến${u.referredBy ? ' • GT bởi ' + esc((db.drivers.find(x => x.id === u.referredBy) || {}).name || '?') : ''}</p><p><a onclick="toggleUserStatus('${u.id}')" style="color:${u.status === 'blocked' ? 'var(--success)' : 'var(--danger)'};cursor:pointer;font-weight:700">${u.status === 'blocked' ? 'Mở khóa tài khoản' : 'Khóa tài khoản'}</a></p>
+        <h4>${u.name} ${u.vip ? '👑' : ''}</h4>
+        <p>${u.phone} • Số dư: ${u.balance.toLocaleString('vi-VN')}đ</p>
       </div>
     </div>
   `).join('');
@@ -530,28 +578,21 @@ function renderMembers() {
 
 function settleCod(id) { const db = DB(), d = db.drivers.find(x => x.id === id); if (d) { d.codHolding = 0; DBSave(db); renderMembers(); toast('Đã thu COD'); } }
 function toggleDriverStatus(id) {
-  const d = DB().drivers.find(x => x.id === id); if (!d) return;
-  callFn('adminSetBlocked', { kind: 'driver', id, blocked: d.status === 'active' }).then(() => { d.status = d.status === 'active' ? 'blocked' : 'active'; renderMembers(); }).catch(e => toast(e.message));
+  const db = DB(); const d = db.drivers.find(x => x.id === id);
+  if (d) { d.status = d.status === 'active' ? 'blocked' : 'active'; DBSave(db); renderMembers(); }
 }
 function currentAdminTab() { const t = document.querySelector('.tab-item.active'); return t ? t.dataset.tab : 'home'; }
 
-function bankRows(w, d) {
-  const b = w.bank || (d && d.bank);
-  if (!b || !b.account) return '<div class="card-row"><span class="label">Ngân hàng</span><span class="value" style="color:var(--danger)">Tài xế chưa nhập STK</span></div>';
-  return `<div class="card-row"><span class="label">Ngân hàng</span><span class="value">${esc(b.name)}</span></div>
-        <div class="card-row"><span class="label">Số TK</span><span class="value">${esc(b.account)}</span></div>
-        <div class="card-row"><span class="label">Chủ TK</span><span class="value">${esc(b.owner)}</span></div>`;
-}
 function renderApprovals() {
   const db = DB();
   const tl = document.getElementById('topupList');
   const pendingTopups = db.topups.filter(t => t.status === 'pending');
   if (!pendingTopups.length) tl.innerHTML = '<div style="text-align:center;color:var(--text-sec);font-size:13px;padding:20px;">Không có yêu cầu nạp</div>';
   else tl.innerHTML = pendingTopups.map(t => {
-    const isD = !!t.driverId, u = isD ? db.drivers.find(x => x.id === t.driverId) : db.users.find(x => x.id === t.userId);
+    const u = db.users.find(x => x.id === t.userId);
     return `
       <div class="card">
-        <div class="card-row"><span class="label">${isD ? 'Tài xế' : 'Khách hàng'}</span><span class="value">${u?esc(u.name):'N/A'}</span></div>
+        <div class="card-row"><span class="label">Khách hàng</span><span class="value">${u?u.name:'N/A'}</span></div>
         <div class="card-row"><span class="label">Số tiền</span><span class="value" style="color:var(--primary);">${t.amount.toLocaleString('vi-VN')}đ</span></div>
         <div class="card-row"><span class="label">Ghi chú</span><span class="value">${t.note || 'Không'}</span></div>
         <div style="display:flex;gap:10px;margin-top:12px;">
@@ -570,9 +611,7 @@ function renderApprovals() {
       <div class="card">
         <div class="card-row"><span class="label">Tài xế</span><span class="value">${d?d.name:'N/A'} (${d?d.plate:''})</span></div>
         <div class="card-row"><span class="label">Số tiền</span><span class="value" style="color:var(--danger);">${w.amount.toLocaleString('vi-VN')}đ</span></div>
-        ${bankRows(w, d)}
         <div style="display:flex;gap:10px;margin-top:12px;">
-          <button class="btn-sm btn-danger" style="flex:1;" onclick="rejectWithdrawItem('${w.id}')">Từ chối</button>
           <button class="btn-sm btn-success" style="flex:1;" onclick="approveWithdrawItem('${w.id}')">Đã chuyển khoản</button>
         </div>
       </div>`;
@@ -582,7 +621,6 @@ function renderApprovals() {
 async function approveTopupItem(id) { const ok = await approveTopup(id); toast(ok ? 'Đã duyệt nạp' : 'Yêu cầu đã được xử lý'); renderApprovals(); renderAll(); }
 async function rejectTopupItem(id) { await rejectTopup(id); toast('Đã từ chối'); renderApprovals(); }
 async function approveWithdrawItem(id) { await approveWithdraw(id); toast('Đã duyệt rút'); renderApprovals(); }
-async function rejectWithdrawItem(id) { if (!confirm('Từ chối và hoàn tiền về ví tài xế?')) return; const ok = await rejectWithdraw(id); toast(ok ? 'Đã từ chối, hoàn tiền vào ví' : 'Yêu cầu đã được xử lý'); renderApprovals(); }
 
 function renderMarketing() {
   const db = DB();
@@ -601,27 +639,17 @@ function renderMarketing() {
 
   const el = document.getElementById('eventList');
   if (!db.events.length) el.innerHTML = '<div style="text-align:center;color:var(--text-sec);font-size:13px;padding:20px;">Chưa có sự kiện</div>';
-  else el.innerHTML = db.events.slice().reverse().map(e => {
-    const left = e.endAt ? Math.ceil((e.endAt - Date.now()) / 864e5) : null;
-    const state = !e.active ? 'Đã tắt' : (left !== null && left <= 0 ? 'Hết hạn' : 'Đang chạy');
-    return `
+  else el.innerHTML = db.events.map(e => `
     <div class="list-item">
       <div class="avatar" style="background:#E8F5E9;color:var(--success);">🎉</div>
       <div class="info">
-        <h4>${esc(e.title)}</h4>
-        <p>${esc(e.description || '')}</p>
-        <p style="color:var(--primary);font-weight:700;margin-top:2px;">Thưởng KM: ${e.bonus.toLocaleString('vi-VN')}đ${e.goalTrips ? ' • đạt ' + e.goalTrips + ' chuyến' : ''}${left !== null && left > 0 ? ' • còn ' + left + ' ngày' : ''}</p>
-        <p>${state} • đã trao ${Object.keys(e.awardedTo || {}).length} tài xế</p>
+        <h4>${e.title}</h4>
+        <p>${e.description || ''}</p>
+        <p style="color:var(--primary);font-weight:700;margin-top:2px;">Thưởng: ${e.bonus.toLocaleString('vi-VN')}đ</p>
       </div>
-      <div style="display:flex;flex-direction:column;gap:6px">
-        <button class="btn-sm btn-outline" onclick="toggleEvent('${e.id}')">${e.active ? 'Tắt' : 'Bật'}</button>
-        <button class="btn-sm btn-danger" onclick="deleteEvent('${e.id}')">Xóa</button>
-      </div>
-    </div>`; }).join('');
+    </div>
+  `).join('');
 }
-
-function toggleEvent(id) { const db = DB(), e = db.events.find(x => x.id === id); if (e) { e.active = !e.active; DBSave(db); renderMarketing(); } }
-function deleteEvent(id) { if (!confirm('Xóa sự kiện này?')) return; const db = DB(); db.events = db.events.filter(x => x.id !== id); DBSave(db); renderMarketing(); }
 
 function loadSettings() {
   const db = DB();
@@ -631,7 +659,7 @@ function loadSettings() {
   document.getElementById('cfgZalo').value = db.config.bank.zalo;
   document.getElementById('cfgZaloUrl').value = db.config.bank.zaloUrl;
   document.getElementById('cfgVip').value = db.config.vipThreshold;
-  const pr = db.config.pricing; document.getElementById('cfgSurge').value = pr.surgeMul; document.getElementById('cfgBonus').value = pr.peakBonus; document.getElementById('cfgVan').value = pr.vehicles.van; document.getElementById('cfgTruck').value = pr.vehicles.truck; document.getElementById('cfgCommission').value = db.config.commissionPct; document.getElementById('cfgRefD').value = db.config.referralDriver; document.getElementById('cfgRefU').value = db.config.referralUser;
+  const pr = db.config.pricing; cfgSurge.value = pr.surgeMul; cfgBonus.value = pr.peakBonus; cfgVan.value = pr.vehicles.van; cfgTruck.value = pr.vehicles.truck;
 }
 function saveSettings() {
   const db = DB();
@@ -641,11 +669,7 @@ function saveSettings() {
   db.config.bank.zalo = document.getElementById('cfgZalo').value.trim();
   db.config.bank.zaloUrl = document.getElementById('cfgZaloUrl').value.trim();
   db.config.vipThreshold = parseInt(document.getElementById('cfgVip').value) || 1000000;
-  db.config.pricing = { ...db.config.pricing, surgeMul: parseFloat(document.getElementById('cfgSurge').value) || 1, peakBonus: parseInt(document.getElementById('cfgBonus').value) || 0, vehicles: { moto: 1, van: parseFloat(document.getElementById('cfgVan').value) || 2.2, truck: parseFloat(document.getElementById('cfgTruck').value) || 3.5 } };
-  const cm = parseFloat(document.getElementById('cfgCommission').value);
-  db.config.commissionPct = isNaN(cm) ? 15 : Math.min(50, Math.max(0, cm));
-  db.config.referralDriver = parseInt(document.getElementById('cfgRefD').value) || 0;
-  db.config.referralUser = parseInt(document.getElementById('cfgRefU').value) || 0;
+  db.config.pricing = { ...db.config.pricing, surgeMul: parseFloat(cfgSurge.value) || 1, peakBonus: parseInt(cfgBonus.value) || 0, vehicles: { moto: 1, van: parseFloat(cfgVan.value) || 2.2, truck: parseFloat(cfgTruck.value) || 3.5 } };
   DBSave(db);
   toast('Đã lưu cấu hình');
 }
@@ -656,7 +680,7 @@ function openDriverModal(id) {
   const d = id ? db.drivers.find(x => x.id === id) : null;
   const body = `
     <div class="form-group"><label>Tên đăng nhập</label><input id="dUser" value="${d?d.username:''}" ${d?'disabled':''}></div>
-    <div class="form-group"><label>Mật khẩu</label><input id="dPass" type="password" placeholder="${d?'Để trống nếu không đổi':'Tối thiểu 6 ký tự'}"></div>
+    <div class="form-group"><label>Mật khẩu</label><input id="dPass" type="password" value="${d?d.password:''}"></div>
     <div class="form-group"><label>Họ tên</label><input id="dName" value="${d?d.name:''}"></div>
     <div class="form-group"><label>Số điện thoại</label><input id="dPhone" value="${d?d.phone:''}"></div>
     <div class="form-group"><label>Loại xe</label><input id="dVehicle" value="${d?d.vehicle:''}"></div>
@@ -674,14 +698,16 @@ function openDriverModal(id) {
       avatar: document.getElementById('dAvatar').value.trim()
     };
     if (d) {
-      const pw = payload.password; delete payload.password; delete payload.username;
       updateDriver(d.id, payload);
-      if (pw) callFn('adminSetPassword', { id: d.id, password: pw }).then(() => toast('Đã đổi mật khẩu')).catch(e => toast(e.message));
-      else toast('Đã cập nhật');
-      closeModal(); renderMembers(); renderAll();
+      toast('Đã cập nhật');
     } else {
-      createDriver(payload).then(r => { if (!r.ok) { toast(r.error); return; } toast('Đã thêm tài xế'); closeModal(); renderMembers(); renderAll(); });
+      const r = createDriver(payload);
+      if (!r.ok) { toast(r.error); return; }
+      toast('Đã thêm tài xế');
     }
+    closeModal();
+    renderMembers();
+    renderAll();
   });
 }
 
@@ -709,112 +735,21 @@ function openVoucherModal() {
 // MODAL EVENT
 function openEventModal() {
   const body = `
-    <div class="form-group"><label>Tên sự kiện</label><input id="eTitle" placeholder="VD: Chạy 20 chuyến trong tuần"></div>
+    <div class="form-group"><label>Tên sự kiện</label><input id="eTitle" placeholder="VD: Thưởng cuối tuần"></div>
     <div class="form-group"><label>Mô tả</label><input id="eDesc"></div>
-    <div class="form-group"><label>Tiền thưởng khuyến mãi (VNĐ) — dùng trừ hoa hồng, không rút được</label><input id="eBonus" type="number" placeholder="VD: 50000"></div>
-    <div class="form-group"><label>Mục tiêu số chuyến (để trống = chỉ thông báo)</label><input id="eGoal" type="number" placeholder="VD: 20"></div>
-    <div class="form-group"><label>Thời hạn (số ngày, để trống = không giới hạn)</label><input id="eDays" type="number" placeholder="VD: 7"></div>
+    <div class="form-group"><label>Thưởng (VNĐ)</label><input id="eBonus" type="number" placeholder="VD: 50000"></div>
   `;
   openModal('Tạo Sự kiện', body, () => {
     const title = document.getElementById('eTitle').value.trim();
     const description = document.getElementById('eDesc').value.trim();
     const bonus = parseInt(document.getElementById('eBonus').value);
-    const goalTrips = parseInt(document.getElementById('eGoal').value) || 0;
-    const days = parseInt(document.getElementById('eDays').value) || 0;
-    if (!title || !bonus) { toast('Nhập tên và tiền thưởng'); return; }
-    const t = Date.now();
-    createEvent({ title, description, bonus, goalTrips, startAt: t, endAt: days ? t + days * 864e5 : 0 });
+    if (!title || !bonus) { toast('Nhập đủ thông tin'); return; }
+    createEvent({ title, description, bonus });
     toast('Đã tạo sự kiện');
     closeModal();
     renderMarketing();
   });
 }
-
-/* ===== Thông báo ===== */
-function openAnnModal() {
-  openModal('Soạn thông báo', `
-    <div class="form-group"><label>Tiêu đề</label><input id="aTitle" placeholder="VD: Nghỉ lễ 2/9"></div>
-    <div class="form-group"><label>Nội dung</label><textarea id="aBody" rows="4" style="width:100%;padding:12px;border:2px solid var(--border);border-radius:10px;font-size:14px;outline:none;resize:vertical"></textarea></div>
-    <div class="form-group"><label>Gửi tới</label><select id="aAud"><option value="all">Tất cả (khách + tài xế)</option><option value="users">Chỉ khách hàng</option><option value="drivers">Chỉ tài xế</option></select></div>`, () => {
-    const title = document.getElementById('aTitle').value.trim(), body = document.getElementById('aBody').value.trim();
-    if (!title || !body) { toast('Nhập tiêu đề và nội dung'); return; }
-    const db = DB();
-    db.announcements.push({ id: uid('N'), title, body, audience: document.getElementById('aAud').value, active: true, createdAt: Date.now() });
-    DBSave(db); toast('Đã gửi thông báo'); closeModal(); renderAnn();
-  });
-}
-function renderAnn() {
-  const el = document.getElementById('annList'); if (!el) return;
-  const arr = DB().announcements.slice().reverse(), aud = { all: 'Tất cả', users: 'Khách hàng', drivers: 'Tài xế' };
-  el.innerHTML = arr.length ? arr.map(a => `
-    <div class="list-item">
-      <div class="avatar" style="background:#FFF3E0">📢</div>
-      <div class="info"><h4>${esc(a.title)}</h4><p>${esc(a.body)}</p><p style="margin-top:2px">${aud[a.audience] || ''} • ${new Date(a.createdAt).toLocaleString('vi-VN')} • ${a.active !== false ? 'Đang hiện' : 'Đã ẩn'}</p></div>
-      <div style="display:flex;flex-direction:column;gap:6px">
-        <button class="btn-sm btn-outline" onclick="toggleAnn('${a.id}')">${a.active !== false ? 'Ẩn' : 'Hiện'}</button>
-        <button class="btn-sm btn-danger" onclick="deleteAnn('${a.id}')">Xóa</button>
-      </div>
-    </div>`).join('') : '<div style="text-align:center;color:var(--text-sec);font-size:13px;padding:20px;">Chưa có thông báo</div>';
-}
-function toggleAnn(id) { const db = DB(), a = db.announcements.find(x => x.id === id); if (a) { a.active = a.active === false; DBSave(db); renderAnn(); } }
-function deleteAnn(id) { if (!confirm('Xóa thông báo này?')) return; const db = DB(); db.announcements = db.announcements.filter(x => x.id !== id); DBSave(db); renderAnn(); }
-const _rm = renderMarketing; renderMarketing = function () { _rm(); renderAnn(); };
-
-/* ===== Tặng tiền khuyến mãi cho tài xế ===== */
-function openPromoModal(driverId) {
-  const d = driverId ? DB().drivers.find(x => x.id === driverId) : null;
-  openModal(d ? 'Tặng KM cho ' + d.name : 'Tặng KM cho TẤT CẢ tài xế', `
-    <div class="form-group"><label>Số tiền khuyến mãi (VNĐ)</label><input id="pmAmt" type="number" placeholder="VD: 50000"></div>
-    <div class="form-group"><label>Lý do / ghi chú</label><input id="pmNote" placeholder="VD: Thưởng tuần 1"></div>
-    <div style="font-size:11px;color:var(--text-sec);line-height:1.5">Tiền khuyến mãi được dùng để trừ phí dịch vụ (hoa hồng) trước, tài xế <b>không rút được</b>.</div>`, async () => {
-    const amount = parseInt(document.getElementById('pmAmt').value), note = document.getElementById('pmNote').value.trim();
-    if (!amount || amount < 1000) { toast('Tối thiểu 1.000đ'); return; }
-    const list = d ? [d] : DB().drivers.filter(x => x.status === 'active');
-    if (!list.length) { toast('Chưa có tài xế'); return; }
-    try { await callFn('adminGrantPromo', d ? { driverId: d.id, amount, note } : { all: true, amount, note }); } catch (e) { toast(e.message); return; }
-    toast('Đã tặng KM cho ' + list.length + ' tài xế'); closeModal(); renderMembers();
-  });
-}
-
-
-function toggleUserStatus(id) {
-  const db = DB(), u = db.users.find(x => x.id === id); if (!u) return;
-  const block = u.status !== 'blocked';
-  if (!confirm((block ? 'Khóa' : 'Mở khóa') + ' tài khoản ' + u.name + '?')) return;
-  callFn('adminSetBlocked', { kind: 'user', id, blocked: block }).then(() => { u.status = block ? 'blocked' : 'active'; renderMembers(); toast(block ? 'Đã khóa' : 'Đã mở khóa'); }).catch(e => toast(e.message));
-}
-
-/* ===== Báo cáo doanh thu ===== */
-let repRange = 7;
-function setRep(n) { repRange = n; renderReport(); }
-function renderReport() {
-  const el = document.getElementById('adminReport'); if (!el) return;
-  const db = DB(), n = repRange, fm = v => (v || 0).toLocaleString('vi-VN') + 'đ';
-  const start = new Date(); start.setHours(0, 0, 0, 0); start.setDate(start.getDate() - (n - 1));
-  const orders = db.orders.filter(o => o.createdAt >= start.getTime());
-  const done = orders.filter(o => o.status === 'delivered'), canc = orders.filter(o => o.status === 'cancelled');
-  const gmv = done.reduce((a, o) => a + o.price, 0), comm = done.reduce((a, o) => a + (o.commission || 0), 0);
-  const days = [...Array(n)].map((_, i) => { const d = new Date(start); d.setDate(d.getDate() + i); return d; }).reverse();
-  const rows = days.map(d => {
-    const a = d.getTime(), b = a + 864e5, os = orders.filter(o => o.createdAt >= a && o.createdAt < b), ds = os.filter(o => o.status === 'delivered');
-    return `<tr><td>${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}</td><td>${os.length}</td><td>${ds.length}</td><td>${fm(ds.reduce((x, o) => x + o.price, 0))}</td><td>${fm(ds.reduce((x, o) => x + (o.commission || 0), 0))}</td></tr>`;
-  }).join('');
-  const bySvc = {}; done.forEach(o => { const k = o.service || '?'; bySvc[k] = bySvc[k] || { n: 0, v: 0 }; bySvc[k].n++; bySvc[k].v += o.price; });
-  const byDrv = {}; done.forEach(o => { if (o.driver) byDrv[o.driver.id] = (byDrv[o.driver.id] || 0) + 1; });
-  const top = Object.entries(byDrv).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([id, c]) => { const d = db.drivers.find(x => x.id === id); return `<div class="card-row"><span class="label">${esc(d ? d.name : id)}</span><span class="value">${c} chuyến</span></div>`; }).join('');
-  const seg = (v, t) => `<button class="btn-sm ${repRange === v ? 'btn-primary' : 'btn-outline'}" onclick="setRep(${v})">${t}</button>`;
-  el.innerHTML = `
-    <div class="section-title" style="margin-top:6px">📈 Báo cáo <span style="margin-left:auto;display:flex;gap:6px">${seg(1, 'Hôm nay')}${seg(7, '7 ngày')}${seg(30, '30 ngày')}</span></div>
-    <div class="mini-grid" style="margin-top:0">
-      <div class="mini"><b>${orders.length}</b><span>Đơn đặt</span></div><div class="mini"><b>${done.length}</b><span>Hoàn thành</span></div>
-      <div class="mini"><b style="font-size:17px">${fm(gmv)}</b><span>Tổng giá trị đơn</span></div><div class="mini"><b style="font-size:17px">${fm(comm)}</b><span>Hoa hồng</span></div>
-      <div class="mini"><b>${canc.length}</b><span>Đơn hủy</span></div><div class="mini"><b style="font-size:17px">${done.length ? fm(Math.round(gmv / done.length / 100) * 100) : '0đ'}</b><span>Giá trị TB / đơn</span></div>
-    </div>
-    <div class="card" style="margin-top:12px;overflow-x:auto"><table style="width:100%;font-size:12px;border-collapse:collapse"><tr style="color:var(--text-sec);text-align:left"><th>Ngày</th><th>Đặt</th><th>Xong</th><th>Giá trị</th><th>Hoa hồng</th></tr>${rows}</table></div>
-    <div class="card"><div style="font-weight:800;margin-bottom:8px">Theo dịch vụ</div>${Object.entries(bySvc).map(([k, v]) => `<div class="card-row"><span class="label">${esc(k)}</span><span class="value">${v.n} đơn • ${fm(v.v)}</span></div>`).join('') || '<div style="color:var(--text-sec);font-size:13px">Chưa có dữ liệu</div>'}</div>
-    <div class="card"><div style="font-weight:800;margin-bottom:8px">🏆 Top tài xế trong kỳ</div>${top || '<div style="color:var(--text-sec);font-size:13px">Chưa có dữ liệu</div>'}</div>`;
-}
-const _ra2 = renderAll; renderAll = function () { _ra2(); renderReport(); };
 
 // MODAL BASE
 function openModal(title, body, onConfirm) {
@@ -832,13 +767,12 @@ function renderExtra() {
   const pend = db.topups.filter(t => t.status === 'pending').length + db.withdraws.filter(w => w.status === 'pending').length;
   const active = db.orders.filter(o => ['pending', 'accepted', 'picked_up', 'delivering'].includes(o.status)).length;
   const days = [...Array(7)].map((_, i) => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - (6 - i)); return d; });
-  const sums = days.map(d => db.orders.filter(o => o.status === 'delivered' && (o.deliveredAt || o.createdAt) >= d.getTime() && (o.deliveredAt || o.createdAt) < d.getTime() + 864e5).reduce((a, o) => a + (o.commission || 0), 0));
+  const sums = days.map(d => db.orders.filter(o => o.status === 'delivered' && (o.deliveredAt || o.createdAt) >= d.getTime() && (o.deliveredAt || o.createdAt) < d.getTime() + 864e5).reduce((a, o) => a + o.price, 0));
   const max = Math.max(...sums, 1);
-  const done = db.orders.filter(o => o.status === 'delivered'), gmv = done.reduce((a, o) => a + o.price, 0).toLocaleString('vi-VN') + 'đ', doneCnt = done.length;
   const top = db.drivers.slice().sort((a, b) => (b.totalTrips || 0) - (a.totalTrips || 0)).slice(0, 3);
   el.innerHTML = `<div class="mini-grid"><div class="mini"><b>${online}</b><span>Tài xế đang online</span></div><div class="mini"><b>${active}</b><span>Chuyến đang chạy</span></div>
-    <div class="mini" onclick="switchTab('approvals')" style="cursor:pointer"><b style="color:${pend ? 'var(--danger)' : 'inherit'}">${pend}</b><span>Yêu cầu chờ duyệt</span></div><div class="mini"><b>${db.vouchers.filter(v => v.active).length}</b><span>Voucher đang chạy</span></div><div class="mini"><b style="font-size:17px">${gmv}</b><span>Tổng giá trị đơn hoàn thành</span></div><div class="mini"><b>${doneCnt}</b><span>Đơn hoàn thành</span></div></div>
-    <div class="week-chart" style="margin-top:14px"><div class="wk-head"><span>Hoa hồng 7 ngày</span><b>${sums.reduce((a, b) => a + b, 0).toLocaleString('vi-VN')}đ</b></div><div class="wk-bars">${sums.map((v, i) => `<div class="wk-col"><div class="wk-bar ${i === 6 ? 'today' : ''}" style="height:${Math.max(4, v / max * 100)}%"></div><span>${['CN','T2','T3','T4','T5','T6','T7'][days[i].getDay()]}</span></div>`).join('')}</div></div>
+    <div class="mini" onclick="switchTab('approvals')" style="cursor:pointer"><b style="color:${pend ? 'var(--danger)' : 'inherit'}">${pend}</b><span>Yêu cầu chờ duyệt</span></div><div class="mini"><b>${db.vouchers.filter(v => v.active).length}</b><span>Voucher đang chạy</span></div></div>
+    <div class="week-chart" style="margin-top:14px"><div class="wk-head"><span>Doanh thu 7 ngày</span><b>${sums.reduce((a, b) => a + b, 0).toLocaleString('vi-VN')}đ</b></div><div class="wk-bars">${sums.map((v, i) => `<div class="wk-col"><div class="wk-bar ${i === 6 ? 'today' : ''}" style="height:${Math.max(4, v / max * 100)}%"></div><span>${['CN','T2','T3','T4','T5','T6','T7'][days[i].getDay()]}</span></div>`).join('')}</div></div>
     <div class="section-title" style="margin-top:6px">🏆 Tài xế nổi bật</div>${top.map(d => `<div class="list-item"><div class="avatar">${d.name[0]}</div><div class="info"><h4>${d.name}</h4><p>${d.totalTrips || 0} chuyến • ⭐ ${(d.ratingCount ? d.ratingSum / d.ratingCount : 5).toFixed(1)} • ${(d.balance || 0).toLocaleString('vi-VN')}đ</p></div></div>`).join('') || '<div style="color:var(--text-sec);font-size:13px">Chưa có dữ liệu</div>'}`;
 }
 const _ra = renderAll; renderAll = function () { _ra(); renderExtra(); };
@@ -853,6 +787,7 @@ const refreshAdmin = debounce(() => {
   if (t === 'marketing') renderMarketing();
 }, 150);
 onDBChange(type => { if (type === 'change') refreshAdmin(); });
+dbReady.then(() => { if (Sess.get('admin')) enterAdmin(); });
 onDBChange((t, e) => { if (t === 'error' && window.__showErr) window.__showErr('Firebase: ' + ((e && e.message) || e)); });
 </script>
 </body>
